@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>家計簿</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Household Ledger</p>
+          <h1>家計簿</h1>
+        </div>
+        <nav class="page-nav" aria-label="ページ切り替え">
+          <button type="button" class="nav-button active" data-view-button="input">入力</button>
+          <button type="button" class="nav-button" data-view-button="summary">月別集計</button>
+        </nav>
+      </header>
+
+      <section id="inputView" class="app-view active" data-view="input">
+        <div class="input-page">
+          <form id="entryForm" class="entry-form" autocomplete="off">
+            <div class="form-head">
+              <h2>入力</h2>
+              <div class="segmented" role="radiogroup" aria-label="種別">
+                <label>
+                  <input type="radio" name="type" value="expense" checked />
+                  <span>支出</span>
+                </label>
+                <label>
+                  <input type="radio" name="type" value="income" />
+                  <span>収入</span>
+                </label>
+              </div>
+            </div>
+
+            <label>
+              <span>項目</span>
+              <select id="categoryInput" required></select>
+            </label>
+
+            <label>
+              <span>日付</span>
+              <input id="dateInput" type="date" required />
+            </label>
+
+            <label>
+              <span>金額</span>
+              <input id="amountInput" type="number" inputmode="numeric" min="1" step="1" placeholder="例: 1200" required />
+            </label>
+
+            <label>
+              <span>内容</span>
+              <input id="memoInput" type="text" maxlength="60" placeholder="例: スーパー、電気代、給与" required />
+            </label>
+
+            <button type="submit" class="primary-button">反映する</button>
+          </form>
+
+          <div class="input-actions">
+            <button type="button" class="secondary-button" data-view-button="summary">月別集計を見る</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="summaryView" class="app-view" data-view="summary">
+        <section class="summary-band">
+          <div class="summary-head">
+            <h2>月別集計</h2>
+            <label class="month-picker">
+              <span>表示月</span>
+              <input id="monthFilter" type="month" />
+            </label>
+          </div>
+
+          <div class="totals-grid" aria-live="polite">
+            <article class="total-panel income">
+              <span>収入</span>
+              <strong id="incomeTotal">0円</strong>
+            </article>
+            <article class="total-panel expense">
+              <span>支出</span>
+              <strong id="expenseTotal">0円</strong>
+            </article>
+            <article class="total-panel balance">
+              <span>収支</span>
+              <strong id="balanceTotal">0円</strong>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel category-panel">
+          <div class="panel-head">
+            <h2>カテゴリ別</h2>
+            <button id="clearMonthButton" type="button" class="text-button">この月を削除</button>
+          </div>
+          <div id="categoryBreakdown" class="breakdown-list"></div>
+        </section>
+
+        <section class="panel table-panel">
+          <div class="panel-head">
+            <h2>明細</h2>
+            <div class="table-actions">
+              <button id="exportButton" type="button" class="text-button">CSV出力</button>
+              <button id="clearAllButton" type="button" class="text-button danger">全削除</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>種別</th>
+                  <th>項目</th>
+                  <th>日付</th>
+                  <th>金額</th>
+                  <th>内容</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="entriesBody"></tbody>
+            </table>
+          </div>
+          <p id="emptyMessage" class="empty-message">入力すると、この月の明細と集計に自動で反映されます。</p>
+        </section>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
