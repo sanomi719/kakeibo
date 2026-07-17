@@ -16,7 +16,6 @@ const expenseCategories = [
 ];
 
 const incomeCategories = ["南収入", "裕介収入", "副収入"];
-const storageKey = "household-ledger-entries";
 
 const form = document.querySelector("#entryForm");
 const monthFilter = document.querySelector("#monthFilter");
@@ -33,24 +32,48 @@ const emptyMessage = document.querySelector("#emptyMessage");
 const clearMonthButton = document.querySelector("#clearMonthButton");
 const clearAllButton = document.querySelector("#clearAllButton");
 const exportButton = document.querySelector("#exportButton");
+const syncStatus = document.querySelector("#syncStatus");
 const views = document.querySelectorAll("[data-view]");
 const viewButtons = document.querySelectorAll("[data-view-button]");
 
-let entries = loadEntries();
+let entries = [];
 
-function loadEntries() {
+function setSyncStatus(message, state = "muted") {
+  syncStatus.textContent = message;
+  syncStatus.dataset.state = state;
+}
+
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || "通信に失敗しました。");
+  }
+
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+async function loadEntries() {
+  setSyncStatus("読み込み中...");
+
   try {
-    return (JSON.parse(localStorage.getItem(storageKey)) ?? []).map((entry) => ({
+    const data = await requestJson("/api/entries");
+    entries = data.map((entry) => ({
       ...entry,
       category: normalizeCategory(entry.category),
     }));
-  } catch {
-    return [];
+    setSyncStatus("Supabaseに保存中", "ok");
+    render();
+  } catch (error) {
+    entries = [];
+    setSyncStatus(error.message, "error");
+    render();
   }
-}
-
-function saveEntries() {
-  localStorage.setItem(storageKey, JSON.stringify(entries));
 }
 
 function formatCurrency(value) {
@@ -188,7 +211,7 @@ function setView(viewName, shouldUpdateHash = true) {
   }
 }
 
-function addEntry(event) {
+async function addEntry(event) {
   event.preventDefault();
 
   const formData = new FormData(form);
@@ -202,8 +225,23 @@ function addEntry(event) {
     createdAt: Date.now(),
   };
 
-  entries.push(entry);
-  saveEntries();
+  setSyncStatus("保存中...");
+
+  try {
+    const savedEntry = await requestJson("/api/entries", {
+      method: "POST",
+      body: JSON.stringify(entry),
+    });
+
+    entries.push({
+      ...savedEntry,
+      category: normalizeCategory(savedEntry.category),
+    });
+    setSyncStatus("Supabaseに保存中", "ok");
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+    return;
+  }
 
   monthFilter.value = toMonth(dateInput.value);
   amountInput.value = "";
@@ -212,28 +250,61 @@ function addEntry(event) {
   render();
 }
 
-function deleteEntry(id) {
-  entries = entries.filter((entry) => entry.id !== id);
-  saveEntries();
+async function deleteEntry(id) {
+  setSyncStatus("削除中...");
+
+  try {
+    await requestJson(`/api/entries/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    entries = entries.filter((entry) => entry.id !== id);
+    setSyncStatus("Supabaseに保存中", "ok");
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+    return;
+  }
+
   render();
 }
 
-function clearMonth() {
+async function clearMonth() {
   const visibleCount = getVisibleEntries().length;
   if (visibleCount === 0) return;
   if (!confirm(`${monthFilter.value} の明細 ${visibleCount}件を削除しますか？`)) return;
 
-  entries = entries.filter((entry) => toMonth(entry.date) !== monthFilter.value);
-  saveEntries();
+  setSyncStatus("削除中...");
+
+  try {
+    await requestJson(`/api/entries?month=${encodeURIComponent(monthFilter.value)}`, {
+      method: "DELETE",
+    });
+    entries = entries.filter((entry) => toMonth(entry.date) !== monthFilter.value);
+    setSyncStatus("Supabaseに保存中", "ok");
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+    return;
+  }
+
   render();
 }
 
-function clearAll() {
+async function clearAll() {
   if (entries.length === 0) return;
   if (!confirm("すべての明細を削除しますか？")) return;
 
-  entries = [];
-  saveEntries();
+  setSyncStatus("削除中...");
+
+  try {
+    await requestJson("/api/entries", {
+      method: "DELETE",
+    });
+    entries = [];
+    setSyncStatus("Supabaseに保存中", "ok");
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+    return;
+  }
+
   render();
 }
 
@@ -291,4 +362,4 @@ dateInput.value = today;
 monthFilter.value = toMonth(today);
 updateCategoryOptions();
 setView(location.hash.replace("#", "") || "input", false);
-render();
+loadEntries();
