@@ -16,6 +16,7 @@ const expenseCategories = [
 ];
 
 const incomeCategories = ["南収入", "裕介収入", "副収入"];
+const apiBaseUrl = (window.KAKEIBO_API_BASE_URL || "").replace(/\/$/, "");
 
 const form = document.querySelector("#entryForm");
 const monthFilter = document.querySelector("#monthFilter");
@@ -23,6 +24,8 @@ const categoryInput = document.querySelector("#categoryInput");
 const dateInput = document.querySelector("#dateInput");
 const amountInput = document.querySelector("#amountInput");
 const memoInput = document.querySelector("#memoInput");
+const submitButton = document.querySelector("#submitButton");
+const formStatus = document.querySelector("#formStatus");
 const incomeTotal = document.querySelector("#incomeTotal");
 const expenseTotal = document.querySelector("#expenseTotal");
 const balanceTotal = document.querySelector("#balanceTotal");
@@ -43,15 +46,35 @@ function setSyncStatus(message, state = "muted") {
   syncStatus.dataset.state = state;
 }
 
+function setFormStatus(message, state = "muted") {
+  formStatus.textContent = message;
+  formStatus.dataset.state = state;
+}
+
+function setSaving(isSaving) {
+  submitButton.disabled = isSaving;
+  submitButton.textContent = isSaving ? "保存中..." : "反映する";
+}
+
 async function requestJson(url, options = {}) {
-  const response = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  let response;
+
+  try {
+    response = await fetch(`${apiBaseUrl}${url}`, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    if (location.protocol === "file:") {
+      throw new Error("HTMLファイルを直接開いています。Renderの公開URLから開いてください。");
+    }
+
+    throw new Error("APIに接続できません。RenderのURL、デプロイ状態、環境変数を確認してください。");
+  }
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || "通信に失敗しました。");
+    throw new Error(body.error || `通信に失敗しました。(${response.status})`);
   }
 
   if (response.status === 204) return null;
@@ -214,6 +237,8 @@ function setView(viewName, shouldUpdateHash = true) {
 async function addEntry(event) {
   event.preventDefault();
 
+  if (!form.reportValidity()) return;
+
   const formData = new FormData(form);
   const entry = {
     id: crypto.randomUUID(),
@@ -226,6 +251,8 @@ async function addEntry(event) {
   };
 
   setSyncStatus("保存中...");
+  setFormStatus("保存中...");
+  setSaving(true);
 
   try {
     const savedEntry = await requestJson("/api/entries", {
@@ -238,8 +265,11 @@ async function addEntry(event) {
       category: normalizeCategory(savedEntry.category),
     });
     setSyncStatus("Supabaseに保存中", "ok");
+    setFormStatus("保存しました", "ok");
   } catch (error) {
     setSyncStatus(error.message, "error");
+    setFormStatus(error.message, "error");
+    setSaving(false);
     return;
   }
 
@@ -247,6 +277,7 @@ async function addEntry(event) {
   amountInput.value = "";
   memoInput.value = "";
   memoInput.focus();
+  setSaving(false);
   render();
 }
 

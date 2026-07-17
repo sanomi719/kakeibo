@@ -6,6 +6,7 @@ const port = process.env.PORT || 3000;
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const tableName = "ledger_entries";
+const allowedOrigin = process.env.ALLOWED_ORIGIN || "*";
 
 if (!supabaseUrl || !supabaseKey) {
   console.warn("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for database access.");
@@ -13,8 +14,28 @@ if (!supabaseUrl || !supabaseKey) {
 
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
+app.use((request, response, next) => {
+  response.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  response.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
+  response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (request.method === "OPTIONS") {
+    response.status(204).end();
+    return;
+  }
+
+  next();
+});
+
 app.use(express.json());
 app.use(express.static("."));
+
+app.get("/api/health", (_request, response) => {
+  response.json({
+    ok: Boolean(supabase),
+    supabaseConfigured: Boolean(supabaseUrl && supabaseKey),
+  });
+});
 
 function normalizeEntry(row) {
   return {
@@ -57,8 +78,15 @@ app.post("/api/entries", async (request, response) => {
   const { type, category, date, amount, memo } = request.body;
   const safeAmount = Number(amount);
 
-  if (!["income", "expense"].includes(type) || !category || !date || !Number.isInteger(safeAmount) || safeAmount <= 0 || !memo) {
-    response.status(400).json({ error: "Invalid entry." });
+  if (
+    !["income", "expense"].includes(type) ||
+    !category ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !Number.isInteger(safeAmount) ||
+    safeAmount <= 0 ||
+    !memo
+  ) {
+    response.status(400).json({ error: "入力内容を確認してください。" });
     return;
   }
 
